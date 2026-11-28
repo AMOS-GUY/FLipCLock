@@ -1,0 +1,35 @@
+# dependencies
+node_modules/
+
+# builds
+dist/
+dist-ssr/
+*.local
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# tests
+coverage/
+test-results/
+playwright-report/
+
+# editor / os
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# env / secrets
+.env
+.env.*
+*.pem
+*.key
+
+# logs
+*.log
+npm-debug.log*
+
+# typescript / local tooling
+*.tsbuildinfo
+.claude/
