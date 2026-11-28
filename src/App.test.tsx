@@ -17,7 +17,7 @@ beforeEach(() => {
   stopwatchStore.setState({ sw: initialStopwatch, sessionStart: null });
 });
 
-const press = (key: string, target: EventTarget = window) => act(() => void fireEvent.keyDown(target, { key }));
+const press = (key: string, target: Document | Element | Window = window) => act(() => void fireEvent.keyDown(target, { key }));
 
 describe('shortcut helpers', () => {
   it('normalises keys', () => {

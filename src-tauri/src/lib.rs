@@ -166,7 +166,10 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     let pin = MenuItem::with_id(app, "pin", "Always on top", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", "Quit FLIP", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &toggle, &focus, &mini, &pin, &separator, &quit])?;
+    let menu = Menu::with_items(
+        app,
+        &[&show, &toggle, &focus, &mini, &pin, &separator, &quit],
+    )?;
 
     let mut builder = TrayIconBuilder::with_id("main")
         .tooltip("FLIP")
@@ -229,7 +232,10 @@ pub fn run() {
 
     builder
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            None,
+        ))
         .manage(AppState::default())
         .setup(|app| {
             // A missing tray host (or appindicator library on Linux) must never
