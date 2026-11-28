@@ -1,0 +1,286 @@
+/*
+ * FLIP card mechanics.
+ *
+ * --H            display card height (set by FlipDisplay from a ResizeObserver)
+ * --flip-ms      base flip duration (set from settings)
+ * --flip-bounce  landing bounce in degrees (intensity)
+ * --flip-shade   peak shadow opacity (intensity)
+ *
+ * Timing model (D = --flip-ms):
+ *   top flap     0 → 0.50D   folds 0° → −90°, accelerating (gravity)
+ *   bottom flap  0.50D → 0.75D swings 90° → 0° at the velocity the top flap
+ *                reached, then a small bounce and settle until 0.96D
+ * Only `transform` and `opacity` animate, so flips stay on the compositor.
+ */
+
+.flip-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  --H: 120px;
+}
+
+.flip-display {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* Paint containment keeps per-second flips from invalidating the page. */
+  contain: layout style;
+}
+
+.flip-unit {
+  display: flex;
+  align-items: center;
+}
+
+.flip-group {
+  display: flex;
+  gap: calc(var(--H) * 0.05);
+}
+
+.flip-sep {
+  width: calc(var(--H) * 0.34);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--H) * 0.2);
+}
+
+.flip-sep span {
+  width: calc(var(--H) * 0.055);
+  height: calc(var(--H) * 0.055);
+  border-radius: 50%;
+  background: var(--card-digit);
+  opacity: 0.28;
+}
+
+.flip-period {
+  align-self: flex-end;
+  margin-left: calc(var(--H) * 0.1);
+  padding-bottom: calc(var(--H) * 0.02);
+}
+
+/* ---------------- the card ---------------- */
+
+.flip-card {
+  --h: var(--H);
+  --cw: 0.7;
+  --fs: 0.8;
+  --r: calc(var(--h) * 0.075);
+  --slit: max(1px, calc(var(--h) * 0.011));
+  --t1: calc(var(--flip-ms, 600ms) * 0.5);
+  --t2: calc(var(--flip-ms, 600ms) * 0.46);
+
+  position: relative;
+  flex: none;
+  width: calc(var(--h) * var(--cw));
+  height: var(--h);
+  border-radius: var(--r);
+  background: var(--card-slit);
+  box-shadow:
+    0 calc(var(--h) * 0.04) calc(var(--h) * 0.1) calc(var(--h) * -0.01) var(--card-shadow),
+    0 calc(var(--h) * 0.008) calc(var(--h) * 0.016) var(--card-shadow);
+  perspective: calc(var(--h) * 4.2);
+  font-family: var(--font-digit);
+  font-weight: var(--digit-weight, 600);
+  font-size: calc(var(--h) * var(--fs));
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: 'tnum' 1, 'lnum' 1;
+  letter-spacing: -0.02em;
+  color: var(--card-digit);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.flip-card--w1 { --cw: 0.7; }
+.flip-card--w2 { --cw: 1.22; --fs: 0.76; letter-spacing: 0; }
+.flip-card--w3 { --cw: 1.74; --fs: 0.76; }
+
+.flip-card--period {
+  --h: calc(var(--H) * 0.3);
+  --cw: 1.2;
+  --fs: 0.52;
+  letter-spacing: 0.06em;
+  font-family: var(--font-ui);
+  font-weight: 600;
+}
+
+.flip-half {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: calc(50% - var(--slit) / 2);
+  overflow: hidden;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flip-top {
+  top: 0;
+  z-index: 1;
+  border-radius: var(--r) var(--r) 0 0;
+  background-color: var(--card-top);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0) 55%, rgba(0, 0, 0, 0.05));
+  box-shadow: inset 0 1px 0 var(--card-edge);
+}
+
+.flip-bottom {
+  bottom: 0;
+  z-index: 1;
+  border-radius: 0 0 var(--r) var(--r);
+  background-color: var(--card-bottom);
+  background-image: linear-gradient(180deg, rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0) 28%, rgba(255, 255, 255, 0.012));
+}
+
+.flip-glyph {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: var(--h);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  white-space: pre;
+  transform: translateY(var(--glyph-dy, 0));
+  text-shadow: 0 0 calc(var(--h) * 0.09) var(--digit-glow);
+}
+
+.flip-top .flip-glyph { top: 0; }
+.flip-bottom .flip-glyph { bottom: 0; }
+
+/* The hinge: a fine shadow line on each side of the slit. */
+.flip-hinge {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.flip-hinge::before,
+.flip-hinge::after {
+  content: '';
+  position: absolute;
+  top: calc(var(--h) * -0.05);
+  width: calc(var(--h) * 0.022);
+  height: calc(var(--h) * 0.1);
+  border-radius: calc(var(--h) * 0.01);
+  background: var(--card-slit);
+  opacity: 0.85;
+}
+
+.flip-hinge::before { left: calc(var(--h) * -0.006); }
+.flip-hinge::after { right: calc(var(--h) * -0.006); }
+
+/* ---------------- animated layer ---------------- */
+
+.flip-flap {
+  will-change: transform;
+  transform: translateZ(0);
+}
+
+.flip-flap::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+}
+
+.flip-flap-top {
+  z-index: 4;
+  transform-origin: 50% calc(100% + var(--slit) / 2);
+  animation: flip-fold var(--t1) cubic-bezier(0.22, 0.04, 0.56, 0.12) both;
+}
+
+.flip-flap-top::after {
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.35), #000);
+  animation: flip-darken var(--t1) cubic-bezier(0.4, 0, 0.9, 0.6) both;
+}
+
+.flip-flap-bottom {
+  z-index: 3;
+  transform-origin: 50% calc(var(--slit) / -2);
+  animation: flip-land var(--t2) linear var(--t1) both;
+}
+
+.flip-flap-bottom::after {
+  background: linear-gradient(0deg, rgba(0, 0, 0, 0.3), #000);
+  animation: flip-brighten var(--t2) linear var(--t1) both;
+}
+
+.flip-shade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: calc(50% - var(--slit) / 2);
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* Newly revealed top half starts in the flap's shadow and brightens. */
+.flip-shade-top {
+  top: 0;
+  border-radius: var(--r) var(--r) 0 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.15), #000);
+  animation: flip-reveal var(--t1) cubic-bezier(0.3, 0.6, 0.5, 1) both;
+}
+
+/* The falling flap casts a growing shadow on the old bottom half. */
+.flip-shade-bottom {
+  bottom: 0;
+  border-radius: 0 0 var(--r) var(--r);
+  background: linear-gradient(180deg, #000, rgba(0, 0, 0, 0.2));
+  animation: flip-cast var(--t1) cubic-bezier(0.5, 0, 0.9, 0.5) both;
+}
+
+@keyframes flip-fold {
+  from { transform: rotateX(0deg); }
+  to { transform: rotateX(-90deg); }
+}
+
+@keyframes flip-land {
+  0% {
+    transform: rotateX(90deg);
+    animation-timing-function: cubic-bezier(0.3, 0.3, 0.75, 0.9);
+  }
+  54% {
+    transform: rotateX(0deg);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+  }
+  76% {
+    transform: rotateX(calc(var(--flip-bounce, 6) * 1deg));
+    animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.5);
+  }
+  100% { transform: rotateX(0deg); }
+}
+
+@keyframes flip-darken {
+  from { opacity: 0; }
+  to { opacity: var(--flip-shade, 0.42); }
+}
+
+@keyframes flip-brighten {
+  0% { opacity: var(--flip-shade, 0.42); }
+  54% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+@keyframes flip-reveal {
+  from { opacity: calc(var(--flip-shade, 0.42) * 0.9); }
+  to { opacity: 0; }
+}
+
+@keyframes flip-cast {
+  from { opacity: 0; }
+  to { opacity: calc(var(--flip-shade, 0.42) * 0.85); }
+}
