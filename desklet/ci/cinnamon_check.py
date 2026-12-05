@@ -23,7 +23,7 @@ import time
 UUID = "flip-clock@amosguy"
 OUT = os.path.abspath(os.environ.get("OUT", "desklet-ci"))
 LOG = os.path.join(OUT, "cinnamon.log")
-D = "imports.ui.deskletManager.get_object_for_instance(1)"
+D = f"imports.ui.deskletManager.definitions.find(x => x.uuid === '{UUID}').desklet"
 
 os.makedirs(OUT, exist_ok=True)
 report, failures = [], []
@@ -102,7 +102,7 @@ def start_cinnamon():
     logf.flush()
     cinnamon = subprocess.Popen(["cinnamon", "--replace"], stdout=logf, stderr=subprocess.STDOUT)
     wait_for(lambda: ev("global.stage !== null"), 120, "Cinnamon on D-Bus")
-    wait_for(lambda: ev(f"{D} !== null && {D} !== undefined"), 60, "the desklet")
+    wait_for(lambda: evd("return !!d && d._cards.length > 0;"), 60, "the desklet")
     time.sleep(3)
 
 

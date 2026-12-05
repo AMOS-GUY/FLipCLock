@@ -111,7 +111,12 @@ var FlipCard = class FlipCard {
             if (this.actor.mapped)
                 this._relayoutText();
         });
+        // A new font or size: measure again. ensure_style() in _measure()
+        // emits this signal itself, so ignore it while measuring.
+        this._measuring = false;
         this._styleId = this._ref.connect('style-changed', () => {
+            if (this._measuring)
+                return;
             this._metrics = null;
             this._relayoutText();
         });
@@ -243,7 +248,12 @@ var FlipCard = class FlipCard {
         if (this._metrics || !this._geo || !this.actor.get_stage())
             return this._metrics;
         try {
-            this._ref.ensure_style();
+            this._measuring = true;
+            try {
+                this._ref.ensure_style();
+            } finally {
+                this._measuring = false;
+            }
             const layout = this._ref.clutter_text.get_layout();
             const [ink, logical] = layout.get_pixel_extents();
             const centre = ink.height > 0 ? ink.y + ink.height / 2 : logical.y + logical.height / 2;
@@ -296,7 +306,7 @@ var FlipCard = class FlipCard {
         const box = half.box;
         if (this._mode === 'perspective') {
             if (angle === 0) {
-                box.set_transform(null);
+                box.set_transform(_makeMatrix(IDENTITY));
                 return;
             }
             // Pivot in the half's own coordinates: the middle of the slit.
