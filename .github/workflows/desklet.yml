@@ -1,0 +1,98 @@
+name: Desklet
+
+# FLIP Desklet (desklet/): logic tests, package validation (including the
+# official Cinnamon Spices validator) and a run inside real Cinnamon on the
+# official Linux Mint images. Separate from the desktop app's workflows.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'desklet/**'
+      - 'src/themes/themes.ts'
+      - 'src/components/flip/flip.css'
+      - '.github/workflows/desklet.yml'
+  pull_request:
+    paths:
+      - 'desklet/**'
+      - 'src/themes/themes.ts'
+      - 'src/components/flip/flip.css'
+      - '.github/workflows/desklet.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desklet-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Tests and package validation
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Logic tests
+        run: node --test "desklet/tests/*.test.mjs"
+
+      - name: Theme tokens and flip timing match the desktop app
+        run: node desklet/scripts/sync-tokens.mjs --check
+
+      - name: Package structure
+        run: node desklet/scripts/validate.mjs
+
+      - name: Shell scripts
+        run: shellcheck desklet/install.sh desklet/ci/run-cinnamon.sh
+
+      - name: Official Cinnamon Spices validator
+        run: |
+          # Pinned commit of linuxmint/cinnamon-spices-desklets.
+          SHA=83417b4be2c1b2974188e90b899f5806942b50ba
+          curl -fsSL -o /tmp/validate-spice \
+            "https://raw.githubusercontent.com/linuxmint/cinnamon-spices-desklets/$SHA/validate-spice"
+          python3 -c "import PIL" 2>/dev/null || pip install --quiet pillow
+          cd desklet
+          python3 /tmp/validate-spice flip-clock@amosguy
+
+  cinnamon:
+    name: Real Cinnamon (Mint ${{ matrix.mint }})
+    runs-on: ubuntu-24.04
+    container: linuxmintd/mint${{ matrix.mint }}-amd64
+    strategy:
+      fail-fast: false
+      matrix:
+        mint: ['21.3', '22.1', '22.3']
+    steps:
+      - name: Install Cinnamon and a virtual display
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends \
+            cinnamon cinnamon-common dconf-service dconf-gsettings-backend dbus-x11 \
+            xvfb x11-utils mesa-utils libgl1-mesa-dri imagemagick \
+            fonts-ubuntu fonts-dejavu-core sound-theme-freedesktop python3 ca-certificates git
+
+      - uses: actions/checkout@v4
+
+      - name: Run FLIP Desklet inside Cinnamon
+        run: bash desklet/ci/run-cinnamon.sh
+        env:
+          OUT: ${{ github.workspace }}/desklet-ci
+
+      - name: Report
+        if: always()
+        run: cat desklet-ci/report.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desklet-cinnamon-mint${{ matrix.mint }}
+          path: desklet-ci/
+          retention-days: 30

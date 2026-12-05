@@ -1,0 +1,213 @@
+{
+    "layout": {
+        "type": "layout",
+        "pages": ["page-clock", "page-appearance", "page-motion", "page-timers"],
+        "page-clock": {
+            "type": "page",
+            "title": "Clock",
+            "sections": ["section-mode", "section-time", "section-date"]
+        },
+        "page-appearance": {
+            "type": "page",
+            "title": "Appearance",
+            "sections": ["section-theme", "section-size", "section-background"]
+        },
+        "page-motion": {
+            "type": "page",
+            "title": "Animation",
+            "sections": ["section-motion"]
+        },
+        "page-timers": {
+            "type": "page",
+            "title": "Timers",
+            "sections": ["section-countdown", "section-pomodoro", "section-alerts", "section-app"]
+        },
+        "section-mode": { "type": "section", "title": "Mode", "keys": ["mode", "show-controls"] },
+        "section-time": {
+            "type": "section",
+            "title": "Time",
+            "keys": ["time-format", "show-seconds", "show-period", "leading-zero"]
+        },
+        "section-date": { "type": "section", "title": "Date", "keys": ["show-weekday", "show-date"] },
+        "section-theme": {
+            "type": "section",
+            "title": "Theme",
+            "keys": ["theme", "use-accent", "accent", "font"]
+        },
+        "section-size": { "type": "section", "title": "Size", "keys": ["size", "custom-height", "digit-size"] },
+        "section-background": {
+            "type": "section",
+            "title": "Background",
+            "keys": ["show-background", "background-opacity"]
+        },
+        "section-motion": { "type": "section", "title": "Flip animation", "keys": ["motion", "flip-speed", "intensity"] },
+        "section-countdown": { "type": "section", "title": "Countdown", "keys": ["countdown-minutes"] },
+        "section-pomodoro": {
+            "type": "section",
+            "title": "Pomodoro",
+            "keys": ["focus-minutes", "short-minutes", "long-minutes", "long-every", "auto-start-breaks", "auto-start-focus"]
+        },
+        "section-alerts": { "type": "section", "title": "When a timer ends", "keys": ["notify", "sound"] },
+        "section-app": { "type": "section", "title": "FLIP desktop app", "keys": ["app-command"] }
+    },
+
+    "mode": {
+        "type": "combobox",
+        "default": "clock",
+        "description": "Show",
+        "options": { "Clock": "clock", "Countdown": "timer", "Pomodoro": "pomodoro" }
+    },
+    "show-controls": {
+        "type": "combobox",
+        "default": "hover",
+        "description": "Controls",
+        "options": { "Show on hover": "hover", "Always show": "always", "Hide": "never" },
+        "tooltip": "Mode and timer buttons under the clock. The right-click menu always has them."
+    },
+    "time-format": {
+        "type": "combobox",
+        "default": "system",
+        "description": "Time format",
+        "options": { "Follow system": "system", "24-hour": "24", "12-hour": "12" }
+    },
+    "show-seconds": { "type": "switch", "default": true, "description": "Show seconds" },
+    "show-period": {
+        "type": "switch",
+        "default": true,
+        "description": "Show AM/PM (12-hour format)"
+    },
+    "leading-zero": { "type": "switch", "default": true, "description": "Leading zero on hours" },
+    "show-weekday": { "type": "switch", "default": true, "description": "Show weekday" },
+    "show-date": { "type": "switch", "default": true, "description": "Show date" },
+
+    "theme": {
+        "type": "combobox",
+        "default": "midnight",
+        "description": "Theme",
+        "options": {
+            "Midnight": "midnight",
+            "Obsidian": "obsidian",
+            "Warm Minimal": "warm",
+            "Retro Amber": "amber",
+            "Warm Cream": "cream",
+            "Paper": "paper",
+            "Ocean": "ocean",
+            "Forest": "forest"
+        }
+    },
+    "use-accent": { "type": "switch", "default": false, "description": "Custom accent colour" },
+    "accent": {
+        "type": "colorchooser",
+        "default": "rgb(154,168,239)",
+        "description": "Accent colour",
+        "dependency": "use-accent",
+        "tooltip": "Used for the active mode, Pomodoro progress dots and highlights."
+    },
+    "font": {
+        "type": "combobox",
+        "default": "sans",
+        "description": "Digit style",
+        "options": { "Grotesk": "sans", "Condensed": "condensed", "Mono": "mono", "Serif": "serif" }
+    },
+    "size": {
+        "type": "combobox",
+        "default": "medium",
+        "description": "Clock size",
+        "options": { "Small": "small", "Medium": "medium", "Large": "large", "Extra large": "xlarge", "Custom": "custom" },
+        "tooltip": "Tip: hold Ctrl and scroll over the clock to resize it."
+    },
+    "custom-height": {
+        "type": "spinbutton",
+        "default": 96,
+        "min": 32,
+        "max": 320,
+        "step": 4,
+        "units": "px",
+        "description": "Card height",
+        "dependency": "size=custom"
+    },
+    "digit-size": {
+        "type": "scale",
+        "default": 100,
+        "min": 70,
+        "max": 115,
+        "step": 5,
+        "show-value": true,
+        "description": "Digit size (%)"
+    },
+    "show-background": { "type": "switch", "default": true, "description": "Show background panel" },
+    "background-opacity": {
+        "type": "scale",
+        "default": 80,
+        "min": 5,
+        "max": 100,
+        "step": 5,
+        "show-value": true,
+        "description": "Background opacity (%)",
+        "dependency": "show-background"
+    },
+
+    "motion": {
+        "type": "combobox",
+        "default": "system",
+        "description": "Motion",
+        "options": { "Follow system": "system", "Full": "full", "Reduced (no flip)": "reduced" },
+        "tooltip": "Reduced motion changes digits instantly. 'Follow system' uses Cinnamon's animation setting."
+    },
+    "flip-speed": {
+        "type": "scale",
+        "default": 1.0,
+        "min": 0.6,
+        "max": 1.6,
+        "step": 0.1,
+        "show-value": true,
+        "description": "Flip speed"
+    },
+    "intensity": {
+        "type": "combobox",
+        "default": "normal",
+        "description": "Bounce and shadow",
+        "options": { "Subtle": "subtle", "Normal": "normal", "Dramatic": "dramatic" }
+    },
+
+    "countdown-minutes": {
+        "type": "spinbutton",
+        "default": 25,
+        "min": 1,
+        "max": 5999,
+        "step": 1,
+        "units": "minutes",
+        "description": "Countdown length"
+    },
+    "focus-minutes": {
+        "type": "spinbutton", "default": 25, "min": 1, "max": 180, "step": 1, "units": "minutes",
+        "description": "Focus"
+    },
+    "short-minutes": {
+        "type": "spinbutton", "default": 5, "min": 1, "max": 60, "step": 1, "units": "minutes",
+        "description": "Short break"
+    },
+    "long-minutes": {
+        "type": "spinbutton", "default": 15, "min": 1, "max": 90, "step": 1, "units": "minutes",
+        "description": "Long break"
+    },
+    "long-every": {
+        "type": "spinbutton", "default": 4, "min": 2, "max": 12, "step": 1, "units": "sessions",
+        "description": "Long break after"
+    },
+    "auto-start-breaks": { "type": "switch", "default": true, "description": "Start breaks automatically" },
+    "auto-start-focus": { "type": "switch", "default": false, "description": "Start focus automatically after a break" },
+    "notify": { "type": "switch", "default": true, "description": "Show a notification" },
+    "sound": { "type": "switch", "default": true, "description": "Play a sound" },
+    "app-command": {
+        "type": "entry",
+        "default": "",
+        "description": "Command to open FLIP",
+        "tooltip": "Leave empty to find the installed FLIP app (.deb or AppImage) automatically."
+    },
+
+    "state": {
+        "type": "generic",
+        "default": {}
+    }
+}
