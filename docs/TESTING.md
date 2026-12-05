@@ -63,7 +63,7 @@ or `flip.css` change.
 
 | Check | Command | Where |
 |---|---|---|
-| Logic tests: clock faces, countdown and Pomodoro engines (restore, suspend catch-up, chaining), flip timeline, perspective matrices, colours, theme contrast, settings schema ↔ code | `npm run desklet:test` | local + CI |
+| Logic tests: clock faces, countdown and Pomodoro engines (restore, suspend catch-up, chaining), flip timeline, perspective fold, colours, theme contrast, settings schema ↔ code | `npm run desklet:test` | local + CI |
 | Theme tokens generated from `src/themes/themes.ts` are current; flip curves match `flip.css` | `node desklet/scripts/sync-tokens.mjs --check` | local + CI |
 | Package layout, metadata, icon, JavaScript parses | `node desklet/scripts/validate.mjs` | local + CI |
 | Official Cinnamon Spices validator (`validate-spice`, pinned commit) | see workflow | CI |

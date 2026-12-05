@@ -282,7 +282,7 @@ def main():
         gallery.append(shot(f"theme-{theme}", bounds()))
     run(["convert"] + gallery + ["-append", os.path.join(OUT, "themes.png")])
     wallpaper("light")
-    evd("d._set('show-background', false); return true;")
+    evd("d._set('theme', 'cream'); d._set('show-background', false); return true;")
     time.sleep(1)
     shot("light-wallpaper-cream-transparent", bounds())
     evd("d._set('theme', 'midnight'); return true;")

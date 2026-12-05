@@ -463,14 +463,16 @@ class FlipClockDesklet extends Desklet.Desklet {
             `${bg} border-radius: ${Math.round(H * 0.26)}px; padding: ${pad}px ${Math.round(pad * 1.25)}px ${Math.round(pad * 0.8)}px;` +
             `spacing: ${Math.round(H * 0.12)}px;`);
 
-        // Text over a transparent background gets a soft halo so it stays
-        // readable on light and dark wallpapers alike.
-        const halo = bgAlpha < 0.5
-            ? `text-shadow: 0 1px ${Math.max(2, Math.round(H * 0.05))}px ${t.scheme === 'light' ? 'rgba(255,255,255,0.85)' : 'rgba(0,0,0,0.75)'};`
-            : '';
+        // Without a solid panel, the date line sits on its own small pill in
+        // the theme's colours, so it stays readable on light and dark
+        // wallpapers alike (like the cards and buttons, which are opaque).
         const infoSize = Math.max(10, Math.round(H * 0.16));
-        this._info.set_style(`color: ${t.textMuted}; font-size: ${infoSize}px; ${halo}`);
-        this._infoRow.set_style(`spacing: ${Math.round(H * 0.12)}px;`);
+        const pill = bgAlpha < 0.6
+            ? `background-color: ${Core.rgba(t.bg, 0.72)}; border-radius: ${infoSize * 2}px;` +
+              `padding: ${Math.round(infoSize * 0.3)}px ${Math.round(infoSize * 0.9)}px;`
+            : '';
+        this._info.set_style(`color: ${bgAlpha < 0.6 ? t.text : t.textMuted}; font-size: ${infoSize}px;`);
+        this._infoRow.set_style(`spacing: ${Math.round(H * 0.12)}px; ${pill}`);
         this._dotStyle = {
             size: Math.max(5, Math.round(H * 0.075)),
             on: t.accent,
