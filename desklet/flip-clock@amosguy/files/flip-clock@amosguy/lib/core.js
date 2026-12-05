@@ -388,34 +388,24 @@ function flipTotal(D) {
 /* Perspective                                                         */
 /* ------------------------------------------------------------------ */
 
-// A 4×4 projective matrix (column-major, the layout of Clutter.Matrix /
-// CoglMatrix) that folds a flat card half about the horizontal hinge line
-// y = pivotY by `angle` degrees towards the viewer, seen in perspective from
-// `distance` pixels in front of the hinge's centre.
+// How to draw a card half folded `angle` degrees towards the viewer about its
+// hinge, seen in perspective from `distance` px in front of the hinge (the
+// desktop app uses CSS perspective = 4.2 × card height).
 //
-// The result keeps z = 0, so Cinnamon's stage-wide projection adds nothing:
-// each card gets its own vanishing point, like CSS `perspective` on the card
-// in the desktop app. `side` is +1 for a top half (the free edge is above
-// the hinge) and -1 for a bottom half.
-function flapMatrix(width, pivotY, angle, distance, side) {
+// A true perspective projection turns the half into a trapezoid. Cinnamon
+// releases cannot all draw projective transforms reliably, so this returns
+// the closest affine fit, applied as a scale about the hinge:
+//   scaleY  puts the free edge exactly where the projection puts it;
+//   scaleX  is the mean of the hinge width (1) and the free edge's projected
+//           width, so the flap visibly grows as it comes towards the viewer.
+function flapTransform(angle, halfHeight, distance) {
     var rad = angle * Math.PI / 180;
-    var c = Math.cos(rad);
-    var k = side * Math.sin(rad) / distance;
-    var px = width / 2, py = pivotY;
-    return [
-        1, 0, 0, 0,
-        px * k, py * k + c, 0, k,
-        0, 0, 1, 0,
-        -px * py * k, py - py * py * k - py * c, 0, 1 - py * k,
-    ];
-}
-
-// Apply a column-major 4×4 matrix to the point (x, y, 0, 1) and divide by w.
-function projectPoint(m, x, y) {
-    var X = m[0] * x + m[4] * y + m[12];
-    var Y = m[1] * x + m[5] * y + m[13];
-    var W = m[3] * x + m[7] * y + m[15];
-    return [X / W, Y / W];
+    var z = halfHeight * Math.sin(rad);              // free edge, towards the viewer
+    var p = distance / Math.max(distance - z, 1e-3); // its perspective scale
+    return {
+        scaleX: (1 + p) / 2,
+        scaleY: Math.max(0, Math.cos(rad) * p),
+    };
 }
 
 /* ------------------------------------------------------------------ */

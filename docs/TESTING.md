@@ -74,7 +74,8 @@ The real-Cinnamon job installs the desklet with `install.sh`, enables it,
 starts `cinnamon --replace`, and drives it through Cinnamon's own D-Bus
 `Eval` method (`desklet/ci/cinnamon_check.py`). It checks that:
 
-- Cinnamon loads the desklet and the cards use per-card perspective;
+- Cinnamon loads the desklet; a frozen mid-fold flap is shown, shortened and
+  widened in perspective;
 - about one card flips per second (unchanged digits never animate);
 - Pomodoro shows 25:00 and counts down; a countdown preset starts;
 - a running countdown survives a Cinnamon restart with the same end time;

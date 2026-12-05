@@ -11,11 +11,11 @@
 //   flapTop       upper half of the OLD value, folds 0° → 90°
 //   hinges        the two small notches at the slit
 //
-// Each flap is folded with its own projective matrix (Core.flapMatrix), so
-// the perspective vanishes at the card's own hinge, like the CSS
-// `perspective` of the desktop app, instead of at the centre of the screen.
-// Where a Cinnamon release cannot take a custom transform, flaps fall back to
-// a vertical scale about the hinge, which keeps the same timing and shading.
+// Each flap folds about its own hinge by scaling (Core.flapTransform): its
+// height follows the perspective projection of the fold and it widens as it
+// comes towards the viewer, with the same distance as the CSS `perspective`
+// of the desktop app. Scaling is plain 2D, so it renders the same on every
+// Cinnamon release and stays cheap for the compositor.
 //
 // Nothing animates unless the value changes. A change that arrives during a
 // flip finishes the running flip instantly and starts the new one from the
@@ -23,74 +23,6 @@
 
 const Clutter = imports.gi.Clutter;
 const St = imports.gi.St;
-
-const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-
-// Why each way of building a transform failed, for diagnostics
-// (read by the CI harness through FlipCard._diag).
-var matrixErrors = [];
-
-// Returns a function that turns 16 floats into a matrix the actor accepts,
-// or null when custom transforms are unavailable. Cinnamon releases differ:
-// ClutterMatrix is a typedef of CoglMatrix, newer stacks use Graphene.
-function _matrixFactory() {
-    const makers = [
-        ['Clutter.Matrix.alloc', () => {
-            const m = Clutter.Matrix.alloc();
-            return (arr) => { m.init_from_array(arr); return m; };
-        }],
-        ['new Clutter.Matrix', () => {
-            const m = new Clutter.Matrix();
-            return (arr) => { m.init_from_array(arr); return m; };
-        }],
-        ['new Cogl.Matrix', () => {
-            const Cogl = imports.gi.Cogl;
-            const m = new Cogl.Matrix();
-            return (arr) => { m.init_from_array(arr); return m; };
-        }],
-        ['new Graphene.Matrix', () => {
-            const Graphene = imports.gi.Graphene;
-            return (arr) => new Graphene.Matrix().init_from_float(arr);
-        }],
-    ];
-    const setters = [
-        ['set_transform', (actor, m) => actor.set_transform(m)],
-        ['transform property', (actor, m) => { actor.transform = m; }],
-    ];
-    for (const [mname, make] of makers) {
-        let fn;
-        try {
-            fn = make();
-        } catch (e) {
-            matrixErrors.push(`${mname}: ${e}`);
-            continue;
-        }
-        for (const [sname, set] of setters) {
-            const actor = new Clutter.Actor();
-            try {
-                set(actor, fn([2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]));
-                actor.destroy();
-                matrixErrors.push(`using ${mname} + ${sname}`);
-                return (target, arr) => set(target, fn(arr));
-            } catch (e) {
-                matrixErrors.push(`${mname} + ${sname}: ${e}`);
-                actor.destroy();
-            }
-        }
-    }
-    return null;
-}
-
-var _makeMatrix;
-var _matrixChecked = false;
-
-function renderMode() {
-    if (!_matrixChecked) {
-        _makeMatrix = _matrixFactory();
-        _matrixChecked = true;
-    }
-    return _makeMatrix ? 'perspective' : 'scale';
-}
 
 function _newTimeline(duration, actor) {
     try {
@@ -109,8 +41,6 @@ var FlipCard = class FlipCard {
         this._timeline = null;
         this._metrics = null;
         this._g = null;
-        this._mode = renderMode();
-        this._diag = matrixErrors;
 
         this.actor = new St.Widget({ style_class: 'flip-card', reactive: false });
         this._base = new St.Widget({ style_class: 'flip-card-base' });
@@ -132,20 +62,6 @@ var FlipCard = class FlipCard {
 
         this._flapTop.box.hide();
         this._flapBottom.box.hide();
-
-        // Under a projective transform a clipped actor is clipped with the
-        // stencil buffer on every frame. Painting each flap into its own
-        // offscreen buffer keeps its clip a plain rectangle; only the
-        // finished texture is projected.
-        if (this._mode === 'perspective') {
-            for (const flap of [this._flapTop, this._flapBottom]) {
-                try {
-                    flap.box.set_offscreen_redirect(Clutter.OffscreenRedirect.ALWAYS);
-                } catch (e) {
-                    // optional optimisation
-                }
-            }
-        }
 
         this._mappedId = this.actor.connect('notify::mapped', () => {
             if (this.actor.mapped)
@@ -346,19 +262,13 @@ var FlipCard = class FlipCard {
         if (!g)
             return;
         const box = half.box;
-        if (this._mode === 'perspective') {
-            if (angle === 0) {
-                _makeMatrix(box, IDENTITY);
-                return;
-            }
-            // Pivot in the half's own coordinates: the middle of the slit.
-            const pivotY = half.side === 'top' ? g.H / 2 : g.H / 2 - g.bottomY;
-            const arr = this._core.flapMatrix(g.W, pivotY, angle, g.H * 4.2, half.side === 'top' ? 1 : -1);
-            _makeMatrix(box, arr);
-        } else {
-            box.set_pivot_point(0.5, half.side === 'top' ? 1 : 0);
-            box.scale_y = Math.max(0.0001, Math.cos(angle * Math.PI / 180));
-        }
+        const t = this._core.flapTransform(Math.abs(angle), half.side === 'top' ? g.topH : g.bottomH, g.H * 4.2);
+        // Pivot on the hinge: the bottom edge of a top half, the top edge of
+        // a bottom half. A small negative angle (the bounce) folds slightly
+        // the other way, which reads the same at a few degrees.
+        box.set_pivot_point(0.5, half.side === 'top' ? 1 : 0);
+        box.scale_x = t.scaleX;
+        box.scale_y = Math.max(0.0001, t.scaleY);
     }
 
     /**

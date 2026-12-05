@@ -145,6 +145,15 @@ def bounds():
                " return [x, y, w, h];")
 
 
+def instrument():
+    """Count card changes at the FlipCard prototype, so cards rebuilt after
+    a settings change are counted too. Call again after a Cinnamon restart."""
+    evd("const proto = Object.getPrototypeOf(d._cards[0].card); if (!proto.__orig) proto.__orig = proto.setValue;"
+        " const orig = proto.__orig; d.__flips = 0; d.__anims = 0;"
+        " proto.setValue = function (v, a) { const r = orig.call(this, v, a);"
+        " if (r) { d.__flips++; if (a) d.__anims++; } return r; }; return true;")
+
+
 def cpu_seconds(pid):
     with open(f"/proc/{pid}/stat") as f:
         fields = f.read().rsplit(")", 1)[1].split()
@@ -178,19 +187,15 @@ def main():
     running = ev(f"imports.ui.deskletManager.definitions.map(x => x.uuid)")
     check(UUID in running, f"Cinnamon reports the desklet running ({running})")
 
-    info = evd("return { cards: d._cards.length, mode: d._cards[0].card._mode, text: d._info.text,"
-               " values: d._cards.map(c => c.card.value).join(''), diag: d._cards[0].card._diag };")
+    info = evd("return { cards: d._cards.length, text: d._info.text,"
+               " values: d._cards.map(c => c.card.value).join('') };")
     log(f"Desklet state: {info}")
     check(info["cards"] == 6, "clock shows six digit cards (HH:MM:SS)")
-    check(info["mode"] == "perspective", f"flaps use per-card perspective matrices (mode: {info['mode']})")
     check(len(info["text"]) > 0, f"weekday and date are shown ({info['text']})")
     shot("clock-midnight", bounds())
 
     # Only changed digits animate: count flips over 5 seconds.
-    # Count flips at the FlipCard prototype, so rebuilt cards are counted too.
-    evd("const proto = Object.getPrototypeOf(d._cards[0].card); const orig = proto.setValue;"
-        " d.__flips = 0; d.__anims = 0; proto.setValue = function (v, a) { const r = orig.call(this, v, a);"
-        " if (r) { d.__flips++; if (a) d.__anims++; } return r; }; return true;")
+    instrument()
     time.sleep(5.2)
     flips = evd("return [d.__flips, d.__anims];")
     check(5 <= flips[0] <= 9, f"about one card flips per second, not all six ({flips[0]} flips in 5.2 s)")
@@ -218,6 +223,11 @@ def main():
             f" c._timeline.stop(); c._applyFrame({ms}); return true;")
         b = bounds()
         frames.append(shot(f"frame-{ms:03d}ms", [b[0], b[1], b[3] * 0.62, b[3] * 0.62], pad=8))
+        if ms == 180:
+            geo = evd("const c = d._cards[0].card; const f = c._flapTop.box;"
+                      " return { visible: f.visible, mapped: f.mapped, sx: f.scale_x, sy: f.scale_y };")
+            check(geo["visible"] and geo["mapped"] and geo["sx"] > 1 and 0 < geo["sy"] < 1,
+                  f"mid-fold top flap is shown, shortened and widened in perspective ({geo})")
         evd("const c = d._cards[0].card; c._finish(); c.setValue(d.__cur, null); return true;")
     run(["convert"] + frames + ["+append", os.path.join(OUT, "flip-filmstrip.png")])
     evd("delete d._refresh; d._set('size', 'medium'); d._refresh(true); return true;")
@@ -284,6 +294,7 @@ def main():
     shot("screenshot", bounds(), pad=40)
 
     # Reduced motion: digits change without any flip animation.
+    instrument()
     evd("d._set('motion', 'reduced'); d.__flips = 0; d.__anims = 0; return true;")
     time.sleep(3.2)
     flips = evd("return [d.__flips, d.__anims];")
@@ -318,10 +329,6 @@ def main():
     # CPU: Cinnamon with the clock showing seconds, then without the desklet.
     time.sleep(2)
     with_desklet = measure_cpu(30)
-    mode = evd("const m = d._cards[0].card._mode; for (const c of d._cards) c.card._mode = 'scale'; return m;")
-    time.sleep(1)
-    scale_cpu = measure_cpu(20)
-    evd(f"for (const c of d._cards) c.card._mode = '{mode}'; return true;")
     evd("d._set('motion', 'reduced'); return true;")
     time.sleep(2)
     reduced_cpu = measure_cpu(20)
@@ -339,8 +346,7 @@ def main():
     time.sleep(2)
     without = measure_cpu(30)
     log("CPU of the whole Cinnamon process, % of one core, software rendering (llvmpipe) on a virtual display:")
-    log(f"- clock with seconds, flipping every second ({mode}): {with_desklet:.1f}%")
-    log(f"- same, flaps forced to the flat scale fallback: {scale_cpu:.1f}%")
+    log(f"- clock with seconds, flipping every second: {with_desklet:.1f}%")
     log(f"- clock with seconds, reduced motion (no flip animation): {reduced_cpu:.1f}%")
     log(f"- clock without seconds (one flip a minute): {minutes_cpu:.1f}%")
     log(f"- desklet removed: {without:.1f}%")

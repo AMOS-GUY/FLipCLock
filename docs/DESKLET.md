@@ -119,14 +119,18 @@ the old value folding 0° → 90°; a bottom flap with the new value swinging
 The curves and proportions are the app's (`flip.css`), copied into
 `lib/core.js` and checked against `flip.css` by `sync-tokens.mjs --check`.
 
-Cinnamon's compositor (Clutter) has one perspective for the whole screen,
-centred on the screen. A plain `rotation-angle-x` would make cards near the
-screen edge fold at a slant. So each flap gets its own 4×4 projective matrix
-(`Core.flapMatrix`, set with `Clutter.Actor.set_transform`) that folds it
-about its own hinge, with the vanishing point at that card's centre, the way
-CSS `perspective` works on each card in the app. If a Cinnamon version cannot
-take a custom matrix, the flap falls back to a vertical scale about the hinge
-with the same timing and shading.
+Cinnamon's compositor (Clutter) has a single perspective for the whole
+screen, centred on the screen, so a plain `rotation-angle-x` would make cards
+near the screen edge fold at a slant. Instead each flap folds about its own
+hinge as a 2D scale (`Core.flapTransform`): its height follows the true
+perspective projection of the fold (the free edge lands exactly where the
+projection puts it, with the app's CSS perspective of 4.2 × card height) and
+it widens as it comes towards you. That is an affine approximation of the
+real trapezoid, so it draws identically and cheaply on every Cinnamon release.
+
+A true per-card projective transform (`Clutter.Actor.set_transform`) was
+tried first. In CI it either did not draw the flaps (Cinnamon 6.0) or the
+matrix probes stopped Cinnamon 6.4/6.6 from starting, so it is not used.
 
 Only cards whose character changes animate. A change during a running flip
 finishes that flip at once and starts the new one, so a card never shows a
@@ -205,5 +209,8 @@ display and checks the desklet there, with screenshots.
   session of Mint 22 has not.
 - Fonts: the FLIP fonts are not bundled (Spices packages cannot install
   fonts), so digits use system fonts unless you install them.
-- The CI Cinnamon runs use software rendering on a virtual display, so the
-  CPU figures are an upper bound; a real GPU uses far less.
+- The CI Cinnamon runs use software rendering (llvmpipe) on a virtual display.
+  There every animation frame repaints the whole screen on the CPU, so the
+  CPU figures in CI are an upper bound and say nothing about a real GPU.
+  If CPU matters on an old machine, hide seconds (one flip a minute) or use
+  reduced motion; both measured near zero in CI.

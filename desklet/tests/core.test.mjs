@@ -206,33 +206,25 @@ test('flip frames follow the app timeline: fold, land, bounce, settle', () => {
   }
 });
 
-test('perspective matrix folds about the hinge with a per-card vanishing point', () => {
-  const W = 70, H = 100, P = H / 2, dist = H * 4.2;
-  const id = C.flapMatrix(W, P, 0, dist, 1);
-  assert.deepEqual([...C.projectPoint(id, 10, 20)].map((v) => Math.round(v * 1e6) / 1e6), [10, 20]);
-  // Hinge points never move.
-  for (const a of [10, 45, 80]) {
-    const m = C.flapMatrix(W, P, a, dist, 1);
-    const [x, y] = C.projectPoint(m, 0, P);
-    close(x, 0, 1e-9);
-    close(y, P, 1e-9);
+test('perspective fold: free edge where the projection puts it, flap widens towards the viewer', () => {
+  const hh = 50, dist = 100 * 4.2;
+  const flat = C.flapTransform(0, hh, dist);
+  close(flat.scaleX, 1);
+  close(flat.scaleY, 1);
+  const edge = C.flapTransform(90, hh, dist);
+  close(edge.scaleY, 0, 1e-9);
+  // At 90° the free edge is hh closer: projected width D / (D - hh).
+  close(edge.scaleX, (1 + dist / (dist - hh)) / 2);
+  let lastX = 1;
+  for (const a of [10, 30, 50, 70, 89]) {
+    const t = C.flapTransform(a, hh, dist);
+    const z = hh * Math.sin((a * Math.PI) / 180);
+    // Projected edge height equals the true perspective projection.
+    close(t.scaleY * hh, (hh * Math.cos((a * Math.PI) / 180) * dist) / (dist - z), 1e-9);
+    assert.ok(t.scaleX > lastX, 'wider as it folds towards the viewer');
+    if (a >= 30) assert.ok(t.scaleY < 1);
+    lastX = t.scaleX;
   }
-  // At 90° the top half collapses onto the hinge line.
-  close(C.projectPoint(C.flapMatrix(W, P, 90, dist, 1), 0, 0)[1], P, 1e-9);
-  // Mid-fold, the free top edge comes towards the viewer: shorter (cos) but
-  // wider than the hinge, i.e. a trapezoid, symmetric about the centre.
-  const m = C.flapMatrix(W, P, 60, dist, 1);
-  const [lx, ly] = C.projectPoint(m, 0, 0);
-  const [rx] = C.projectPoint(m, W, 0);
-  assert.ok(rx - lx > W, 'top edge is wider in perspective');
-  close((lx + rx) / 2, W / 2, 1e-9);
-  assert.ok(ly > P - P * Math.cos(Math.PI / 3) - 5 && ly < P, 'top edge is above the hinge');
-  // Bottom flap (hinge at its top): bottom edge widens when tilted towards the viewer.
-  const b = C.flapMatrix(W, 0, 60, dist, -1);
-  const [blx, bly] = C.projectPoint(b, 0, P);
-  const [brx] = C.projectPoint(b, W, P);
-  assert.ok(brx - blx > W);
-  assert.ok(bly > 0 && bly < P);
 });
 
 test('colour helpers parse Cinnamon colour chooser values', () => {
