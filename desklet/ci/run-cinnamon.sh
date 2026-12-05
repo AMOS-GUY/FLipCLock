@@ -18,7 +18,10 @@ export LIBGL_ALWAYS_SOFTWARE=1
 export NO_AT_BRIDGE=1
 
 # Cinnamon 6.6 needs a system bus (keyboard layouts come from localed).
-if [ ! -S /run/dbus/system_bus_socket ] && command -v dbus-daemon >/dev/null; then
+# Earlier releases start faster without one in a container.
+version="$(cinnamon --version | grep -o '[0-9]\+\.[0-9]\+' | head -n1)"
+if [ "$(printf '%s\n6.6\n' "$version" | sort -V | head -n1)" = "6.6" ] &&
+   [ ! -S /run/dbus/system_bus_socket ] && command -v dbus-daemon >/dev/null; then
   mkdir -p /run/dbus
   dbus-daemon --system --fork --nopidfile || true
 fi

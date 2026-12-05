@@ -133,6 +133,20 @@ var FlipCard = class FlipCard {
         this._flapTop.box.hide();
         this._flapBottom.box.hide();
 
+        // Under a projective transform a clipped actor is clipped with the
+        // stencil buffer on every frame. Painting each flap into its own
+        // offscreen buffer keeps its clip a plain rectangle; only the
+        // finished texture is projected.
+        if (this._mode === 'perspective') {
+            for (const flap of [this._flapTop, this._flapBottom]) {
+                try {
+                    flap.box.set_offscreen_redirect(Clutter.OffscreenRedirect.ALWAYS);
+                } catch (e) {
+                    // optional optimisation
+                }
+            }
+        }
+
         this._mappedId = this.actor.connect('notify::mapped', () => {
             if (this.actor.mapped)
                 this._relayoutText();

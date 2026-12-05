@@ -101,8 +101,8 @@ def start_cinnamon():
     logf.write(f"\n===== cinnamon --replace at {time.strftime('%H:%M:%S')} =====\n")
     logf.flush()
     cinnamon = subprocess.Popen(["cinnamon", "--replace"], stdout=logf, stderr=subprocess.STDOUT)
-    wait_for(lambda: ev("global.stage !== null"), 120, "Cinnamon on D-Bus")
-    wait_for(lambda: evd("return !!d && d._cards.length > 0;"), 60, "the desklet")
+    wait_for(lambda: ev("global.stage !== null"), 240, "Cinnamon on D-Bus")
+    wait_for(lambda: evd("return !!d && d._cards.length > 0;"), 180, "the desklet")
     time.sleep(1)
     ev("delete global.__flipWall; true")
     wallpaper("dark")
@@ -170,6 +170,9 @@ def main():
     gset("org.cinnamon.desktop.interface", "clock-use-24h", "true")
     gset("org.cinnamon", "enabled-desklets", f"['{UUID}:1:300:220']")
     gset("org.cinnamon", "next-desklet-id", "2")
+    # No panel applets: they wait on system services a container lacks, and
+    # the desklet does not depend on them.
+    gset("org.cinnamon", "enabled-applets", "[]")
 
     start_cinnamon()
     running = ev(f"imports.ui.deskletManager.definitions.map(x => x.uuid)")
@@ -315,6 +318,10 @@ def main():
     # CPU: Cinnamon with the clock showing seconds, then without the desklet.
     time.sleep(2)
     with_desklet = measure_cpu(30)
+    mode = evd("const m = d._cards[0].card._mode; for (const c of d._cards) c.card._mode = 'scale'; return m;")
+    time.sleep(1)
+    scale_cpu = measure_cpu(20)
+    evd(f"for (const c of d._cards) c.card._mode = '{mode}'; return true;")
     evd("d._set('motion', 'reduced'); return true;")
     time.sleep(2)
     reduced_cpu = measure_cpu(20)
@@ -332,7 +339,8 @@ def main():
     time.sleep(2)
     without = measure_cpu(30)
     log("CPU of the whole Cinnamon process, % of one core, software rendering (llvmpipe) on a virtual display:")
-    log(f"- clock with seconds, flipping every second: {with_desklet:.1f}%")
+    log(f"- clock with seconds, flipping every second ({mode}): {with_desklet:.1f}%")
+    log(f"- same, flaps forced to the flat scale fallback: {scale_cpu:.1f}%")
     log(f"- clock with seconds, reduced motion (no flip animation): {reduced_cpu:.1f}%")
     log(f"- clock without seconds (one flip a minute): {minutes_cpu:.1f}%")
     log(f"- desklet removed: {without:.1f}%")
