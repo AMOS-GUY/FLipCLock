@@ -11,8 +11,9 @@
 }
 
 .flip-info {
+    /* No letter-spacing: St leaves it out of the label's width and the
+       date would be cut off. */
     font-weight: 600;
-    letter-spacing: 1px;
 }
 
 .flip-info-row,

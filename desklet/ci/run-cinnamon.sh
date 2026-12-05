@@ -17,6 +17,12 @@ export XDG_CURRENT_DESKTOP=X-Cinnamon
 export LIBGL_ALWAYS_SOFTWARE=1
 export NO_AT_BRIDGE=1
 
+# Cinnamon 6.6 needs a system bus (keyboard layouts come from localed).
+if [ ! -S /run/dbus/system_bus_socket ] && command -v dbus-daemon >/dev/null; then
+  mkdir -p /run/dbus
+  dbus-daemon --system --fork --nopidfile || true
+fi
+
 Xvfb :99 -screen 0 1280x800x24 +extension GLX +extension RANDR +render -noreset >"$OUT/xvfb.log" 2>&1 &
 XVFB=$!
 trap 'kill $XVFB 2>/dev/null || true' EXIT

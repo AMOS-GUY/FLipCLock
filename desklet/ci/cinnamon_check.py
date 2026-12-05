@@ -103,7 +103,28 @@ def start_cinnamon():
     cinnamon = subprocess.Popen(["cinnamon", "--replace"], stdout=logf, stderr=subprocess.STDOUT)
     wait_for(lambda: ev("global.stage !== null"), 120, "Cinnamon on D-Bus")
     wait_for(lambda: evd("return !!d && d._cards.length > 0;"), 60, "the desklet")
-    time.sleep(3)
+    time.sleep(1)
+    ev("delete global.__flipWall; true")
+    wallpaper("dark")
+    time.sleep(2)
+
+
+WALLPAPERS = {
+    "dark": ("#3a5068", "#121821"),
+    "light": ("#f1ece3", "#d3cabb"),
+}
+
+
+def wallpaper(kind):
+    """Paint a test wallpaper below the desklet layer. Cinnamon 6 leaves the
+    wallpaper to a separate daemon that does not run in CI, and desklets sit
+    above global.bottom_window_group."""
+    a, b = WALLPAPERS[kind]
+    ev("(() => { let w = global.__flipWall; if (!w) { w = new imports.gi.St.Widget(); global.__flipWall = w;"
+       " global.bottom_window_group.insert_child_at_index(w, 0); }"
+       " w.set_position(0, 0); w.set_size(global.stage.width, global.stage.height);"
+       f" w.set_style('background-gradient-direction: vertical; background-gradient-start: {a};"
+       f" background-gradient-end: {b};'); return true; }})()")
 
 
 def shot(name, crop=None, pad=24):
@@ -145,11 +166,7 @@ def main():
     m = re.search(r"OpenGL renderer string: (.*)", renderer)
     log(f"OpenGL renderer: {m.group(1) if m else 'unknown'} (virtual display, software rendering)")
 
-    # A calm gradient wallpaper, 24-hour clock, desklet at (300, 220).
-    gset("org.cinnamon.desktop.background", "picture-options", "none")
-    gset("org.cinnamon.desktop.background", "color-shading-type", "vertical")
-    gset("org.cinnamon.desktop.background", "primary-color", "#33475b")
-    gset("org.cinnamon.desktop.background", "secondary-color", "#141b24")
+    # 24-hour clock, desklet at (300, 220).
     gset("org.cinnamon.desktop.interface", "clock-use-24h", "true")
     gset("org.cinnamon", "enabled-desklets", f"['{UUID}:1:300:220']")
     gset("org.cinnamon", "next-desklet-id", "2")
@@ -159,7 +176,7 @@ def main():
     check(UUID in running, f"Cinnamon reports the desklet running ({running})")
 
     info = evd("return { cards: d._cards.length, mode: d._cards[0].card._mode, text: d._info.text,"
-               " values: d._cards.map(c => c.card.value).join('') };")
+               " values: d._cards.map(c => c.card.value).join(''), diag: d._cards[0].card._diag };")
     log(f"Desklet state: {info}")
     check(info["cards"] == 6, "clock shows six digit cards (HH:MM:SS)")
     check(info["mode"] == "perspective", f"flaps use per-card perspective matrices (mode: {info['mode']})")
@@ -167,8 +184,10 @@ def main():
     shot("clock-midnight", bounds())
 
     # Only changed digits animate: count flips over 5 seconds.
-    evd("d.__flips = 0; d.__anims = 0; for (const c of d._cards) { const card = c.card; const orig = card.setValue.bind(card);"
-        " card.setValue = (v, a) => { const r = orig(v, a); if (r) { d.__flips++; if (a) d.__anims++; } return r; }; } return true;")
+    # Count flips at the FlipCard prototype, so rebuilt cards are counted too.
+    evd("const proto = Object.getPrototypeOf(d._cards[0].card); const orig = proto.setValue;"
+        " d.__flips = 0; d.__anims = 0; proto.setValue = function (v, a) { const r = orig.call(this, v, a);"
+        " if (r) { d.__flips++; if (a) d.__anims++; } return r; }; return true;")
     time.sleep(5.2)
     flips = evd("return [d.__flips, d.__anims];")
     check(5 <= flips[0] <= 9, f"about one card flips per second, not all six ({flips[0]} flips in 5.2 s)")
@@ -186,6 +205,9 @@ def main():
     # 600 ms flip and capture each frame, at extra-large size.
     evd("d._set('size', 'xlarge'); return true;")
     time.sleep(1.2)
+    # Pause the desklet's own updates so nothing resets the frozen card.
+    evd("if (d._tickId) { imports.gi.GLib.source_remove(d._tickId); d._tickId = 0; }"
+        " d._refresh = function () {}; return true;")
     frames = []
     for ms in [0, 90, 180, 260, 300, 330, 380, 430, 470, 520, 576]:
         evd("const c = d._cards[0].card; c._finish(); const cur = c.value; d.__cur = cur;"
@@ -195,7 +217,7 @@ def main():
         frames.append(shot(f"frame-{ms:03d}ms", [b[0], b[1], b[3] * 0.62, b[3] * 0.62], pad=8))
         evd("const c = d._cards[0].card; c._finish(); c.setValue(d.__cur, null); return true;")
     run(["convert"] + frames + ["+append", os.path.join(OUT, "flip-filmstrip.png")])
-    evd("d._set('size', 'medium'); return true;")
+    evd("delete d._refresh; d._set('size', 'medium'); d._refresh(true); return true;")
     time.sleep(1)
 
     # Modes and controls.
@@ -246,16 +268,14 @@ def main():
         time.sleep(0.8)
         gallery.append(shot(f"theme-{theme}", bounds()))
     run(["convert"] + gallery + ["-append", os.path.join(OUT, "themes.png")])
-    gset("org.cinnamon.desktop.background", "primary-color", "#ece6db")
-    gset("org.cinnamon.desktop.background", "secondary-color", "#d9d1c4")
+    wallpaper("light")
     evd("d._set('show-background', false); return true;")
     time.sleep(1)
     shot("light-wallpaper-cream-transparent", bounds())
     evd("d._set('theme', 'midnight'); return true;")
     time.sleep(0.8)
     shot("light-wallpaper-midnight-transparent", bounds())
-    gset("org.cinnamon.desktop.background", "primary-color", "#33475b")
-    gset("org.cinnamon.desktop.background", "secondary-color", "#141b24")
+    wallpaper("dark")
     evd("d._set('show-background', true); d._set('theme', 'midnight'); d._set('size', 'large'); return true;")
     time.sleep(1.5)
     shot("screenshot", bounds(), pad=40)
@@ -295,6 +315,13 @@ def main():
     # CPU: Cinnamon with the clock showing seconds, then without the desklet.
     time.sleep(2)
     with_desklet = measure_cpu(30)
+    evd("d._set('motion', 'reduced'); return true;")
+    time.sleep(2)
+    reduced_cpu = measure_cpu(20)
+    evd("d._set('motion', 'system'); d._set('show-seconds', false); return true;")
+    time.sleep(2)
+    minutes_cpu = measure_cpu(20)
+    evd("d._set('show-seconds', true); return true;")
     evd("global.__flipTest = d; return true;")
     gset("org.cinnamon", "enabled-desklets", "[]")
     time.sleep(3)
@@ -304,8 +331,11 @@ def main():
           f"removing the desklet releases its timeout, signals and cards ({cleanup})")
     time.sleep(2)
     without = measure_cpu(30)
-    log(f"CPU of the Cinnamon process (software rendering, 30 s each): with desklet {with_desklet:.1f}% of one core,"
-        f" without {without:.1f}% (difference {with_desklet - without:.1f} points)")
+    log("CPU of the whole Cinnamon process, % of one core, software rendering (llvmpipe) on a virtual display:")
+    log(f"- clock with seconds, flipping every second: {with_desklet:.1f}%")
+    log(f"- clock with seconds, reduced motion (no flip animation): {reduced_cpu:.1f}%")
+    log(f"- clock without seconds (one flip a minute): {minutes_cpu:.1f}%")
+    log(f"- desklet removed: {without:.1f}%")
 
     # The Cinnamon log must hold no errors from the desklet.
     with open(LOG, errors="replace") as f:

@@ -54,3 +54,44 @@
 - The tray, notifications and always on top on a real desktop session. These
   are covered by launch smoke tests only. See
   [INSTALL-LINUX-MINT.md](INSTALL-LINUX-MINT.md#what-has-been-verified).
+
+## FLIP Desklet
+
+The Cinnamon desklet (`desklet/`) has its own checks and its own workflow,
+`.github/workflows/desklet.yml`, which runs when `desklet/`, the app's themes
+or `flip.css` change.
+
+| Check | Command | Where |
+|---|---|---|
+| Logic tests: clock faces, countdown and Pomodoro engines (restore, suspend catch-up, chaining), flip timeline, perspective matrices, colours, theme contrast, settings schema ↔ code | `npm run desklet:test` | local + CI |
+| Theme tokens generated from `src/themes/themes.ts` are current; flip curves match `flip.css` | `node desklet/scripts/sync-tokens.mjs --check` | local + CI |
+| Package layout, metadata, icon, JavaScript parses | `node desklet/scripts/validate.mjs` | local + CI |
+| Official Cinnamon Spices validator (`validate-spice`, pinned commit) | see workflow | CI |
+| `shellcheck` of the install and CI scripts | see workflow | CI |
+| **Real Cinnamon**: Cinnamon from the official `linuxmintd/mint21.3`, `mint22.1` and `mint22.3` images, on Xvfb with Mesa llvmpipe | `desklet/ci/run-cinnamon.sh` | CI |
+
+The real-Cinnamon job installs the desklet with `install.sh`, enables it,
+starts `cinnamon --replace`, and drives it through Cinnamon's own D-Bus
+`Eval` method (`desklet/ci/cinnamon_check.py`). It checks that:
+
+- Cinnamon loads the desklet and the cards use per-card perspective;
+- about one card flips per second (unchanged digits never animate);
+- Pomodoro shows 25:00 and counts down; a countdown preset starts;
+- a running countdown survives a Cinnamon restart with the same end time;
+- the context menu, 12-hour AM/PM card and reduced motion work;
+- Cinnamon's own settings window (`xlet-settings`) opens for the desklet;
+- removing the desklet releases its timeout, signals and cards;
+- the Cinnamon log holds no errors from the desklet.
+
+It also measures the Cinnamon process's CPU with and without the desklet,
+and uploads screenshots of the real Cinnamon stage: every mode and theme, a
+light and a dark wallpaper, the context menu, the settings window, a burst
+of natural mid-flip captures, and `flip-filmstrip.png`, one flip frozen at
+eleven points of its timeline. Download them from the
+`desklet-cinnamon-mint*` artifacts of a run.
+
+**Limits.** The display is virtual and rendering is in software, so CPU
+figures are an upper bound and nothing in CI judges smoothness by eye. Mouse
+dragging, hovering with a real pointer, sound output and notifications are
+not exercised; they need a hand test on a Mint desktop (see
+[DESKLET.md](DESKLET.md)).

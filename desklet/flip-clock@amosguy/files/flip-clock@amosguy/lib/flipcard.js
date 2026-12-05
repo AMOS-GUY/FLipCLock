@@ -26,34 +26,59 @@ const St = imports.gi.St;
 
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
-// Returns a function that turns 16 floats into a matrix set_transform()
-// accepts, or null when custom transforms are unavailable.
+// Why each way of building a transform failed, for diagnostics
+// (read by the CI harness through FlipCard._diag).
+var matrixErrors = [];
+
+// Returns a function that turns 16 floats into a matrix the actor accepts,
+// or null when custom transforms are unavailable. Cinnamon releases differ:
+// ClutterMatrix is a typedef of CoglMatrix, newer stacks use Graphene.
 function _matrixFactory() {
-    try {
-        if (Clutter.Matrix && Clutter.Matrix.alloc) {
-            const probe = Clutter.Matrix.alloc();
-            probe.init_from_array(IDENTITY);
-            const actor = new Clutter.Actor();
-            actor.set_transform(probe);
-            actor.destroy();
+    const makers = [
+        ['Clutter.Matrix.alloc', () => {
             const m = Clutter.Matrix.alloc();
-            return (arr) => {
-                m.init_from_array(arr);
-                return m;
-            };
+            return (arr) => { m.init_from_array(arr); return m; };
+        }],
+        ['new Clutter.Matrix', () => {
+            const m = new Clutter.Matrix();
+            return (arr) => { m.init_from_array(arr); return m; };
+        }],
+        ['new Cogl.Matrix', () => {
+            const Cogl = imports.gi.Cogl;
+            const m = new Cogl.Matrix();
+            return (arr) => { m.init_from_array(arr); return m; };
+        }],
+        ['new Graphene.Matrix', () => {
+            const Graphene = imports.gi.Graphene;
+            return (arr) => new Graphene.Matrix().init_from_float(arr);
+        }],
+    ];
+    const setters = [
+        ['set_transform', (actor, m) => actor.set_transform(m)],
+        ['transform property', (actor, m) => { actor.transform = m; }],
+    ];
+    for (const [mname, make] of makers) {
+        let fn;
+        try {
+            fn = make();
+        } catch (e) {
+            matrixErrors.push(`${mname}: ${e}`);
+            continue;
         }
-    } catch (e) {
-        // fall through
+        for (const [sname, set] of setters) {
+            const actor = new Clutter.Actor();
+            try {
+                set(actor, fn([2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]));
+                actor.destroy();
+                matrixErrors.push(`using ${mname} + ${sname}`);
+                return (target, arr) => set(target, fn(arr));
+            } catch (e) {
+                matrixErrors.push(`${mname} + ${sname}: ${e}`);
+                actor.destroy();
+            }
+        }
     }
-    try {
-        const Graphene = imports.gi.Graphene;
-        const actor = new Clutter.Actor();
-        actor.set_transform(new Graphene.Matrix().init_from_float(IDENTITY));
-        actor.destroy();
-        return (arr) => new Graphene.Matrix().init_from_float(arr);
-    } catch (e) {
-        return null;
-    }
+    return null;
 }
 
 var _makeMatrix;
@@ -85,6 +110,7 @@ var FlipCard = class FlipCard {
         this._metrics = null;
         this._g = null;
         this._mode = renderMode();
+        this._diag = matrixErrors;
 
         this.actor = new St.Widget({ style_class: 'flip-card', reactive: false });
         this._base = new St.Widget({ style_class: 'flip-card-base' });
@@ -269,6 +295,8 @@ var FlipCard = class FlipCard {
         const m = this._measure();
         if (!m)
             return;
+        // Resolve the font first; an unstyled label measures too narrow.
+        half.label.ensure_style();
         const [, natW] = half.label.get_preferred_width(-1);
         const x = Math.round((this._geo.W - natW) / 2);
         const y = half.side === 'top' ? m.y : m.y - this._geo.bottomY;
@@ -306,13 +334,13 @@ var FlipCard = class FlipCard {
         const box = half.box;
         if (this._mode === 'perspective') {
             if (angle === 0) {
-                box.set_transform(_makeMatrix(IDENTITY));
+                _makeMatrix(box, IDENTITY);
                 return;
             }
             // Pivot in the half's own coordinates: the middle of the slit.
             const pivotY = half.side === 'top' ? g.H / 2 : g.H / 2 - g.bottomY;
             const arr = this._core.flapMatrix(g.W, pivotY, angle, g.H * 4.2, half.side === 'top' ? 1 : -1);
-            box.set_transform(_makeMatrix(arr));
+            _makeMatrix(box, arr);
         } else {
             box.set_pivot_point(0.5, half.side === 'top' ? 1 : 0);
             box.scale_y = Math.max(0.0001, Math.cos(angle * Math.PI / 180));
