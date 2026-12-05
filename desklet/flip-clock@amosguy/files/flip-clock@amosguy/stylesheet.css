@@ -1,0 +1,35 @@
+/*
+ * FLIP Desklet.
+ *
+ * Colours, sizes and radii depend on the chosen theme and clock size, so the
+ * desklet sets them inline from the shared FLIP design tokens (lib/themes.js).
+ * This file holds only what is the same for every theme.
+ */
+
+.flip-desklet {
+    font-family: Inter, "Ubuntu", "Noto Sans", sans-serif;
+}
+
+.flip-info {
+    font-weight: 600;
+    letter-spacing: 1px;
+}
+
+.flip-info-row,
+.flip-controls {
+    /* keep rows centred under the cards */
+}
+
+.flip-chip {
+    font-weight: 600;
+    transition-duration: 120;
+}
+
+.flip-button {
+    transition-duration: 120;
+}
+
+.flip-button:focus,
+.flip-chip:focus {
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.45);
+}
